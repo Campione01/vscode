@@ -7,7 +7,7 @@ import electron from 'electron';
 import { validatedIpcMain } from '../../../base/parts/ipc/electron-main/ipcMain.js';
 import { Barrier, Promises, timeout } from '../../../base/common/async.js';
 import { Emitter, Event } from '../../../base/common/event.js';
-import { Disposable, DisposableStore } from '../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../base/common/lifecycle.js';
 import { isMacintosh, isWindows } from '../../../base/common/platform.js';
 import { cwd } from '../../../base/common/process.js';
 import { assertReturnsDefined } from '../../../base/common/types.js';
@@ -79,6 +79,14 @@ export interface IRelaunchHandler {
 	handleRelaunch(options?: IRelaunchOptions): boolean;
 }
 
+export interface IWindowCloseHandler {
+
+	/**
+	 * Handles a user request to close a window. A return value of `true` keeps the window open.
+	 */
+	handleWindowClose(window: ICodeWindow, pendingWindowCloseIds: ReadonlySet<number>): boolean;
+}
+
 export interface IRelaunchOptions {
 	readonly addArgs?: string[];
 	readonly removeArgs?: string[];
@@ -127,6 +135,11 @@ export interface ILifecycleMainService {
 	 * with so that listeners know for sure that the window will close without veto.
 	 */
 	readonly onBeforeCloseWindow: Event<ICodeWindow>;
+
+	/**
+	 * Registers a handler that can handle user window-close requests before the renderer unloads.
+	 */
+	registerWindowCloseHandler(handler: IWindowCloseHandler): IDisposable;
 
 	/**
 	 * Make a `ICodeWindow` known to the lifecycle main service.
@@ -238,6 +251,8 @@ export class LifecycleMainService extends Disposable implements ILifecycleMainSe
 	get phase(): LifecycleMainPhase { return this._phase; }
 
 	private readonly windowToCloseRequest = new Set<number>();
+	private readonly pendingWindowCloseIds = new Set<number>();
+	private readonly windowCloseHandlers = new Set<IWindowCloseHandler>();
 	private oneTimeListenerTokenGenerator = 0;
 	private windowCounter = 0;
 
@@ -434,15 +449,24 @@ export class LifecycleMainService extends Disposable implements ILifecycleMainSe
 			// The window already acknowledged to be closed
 			const windowId = window.id;
 			if (this.windowToCloseRequest.delete(windowId)) {
+				this.pendingWindowCloseIds.delete(windowId);
 				return;
 			}
 
 			this.trace(`Lifecycle#window.on('close') - window ID ${window.id}`);
+			this.pendingWindowCloseIds.add(windowId);
+
+			if (!this._quitRequested && this.handleWindowClose(window)) {
+				this.pendingWindowCloseIds.delete(windowId);
+				e.preventDefault();
+				return;
+			}
 
 			// Otherwise prevent unload and handle it from window
 			e.preventDefault();
 			this.unload(window, UnloadReason.CLOSE).then(veto => {
 				if (veto) {
+					this.pendingWindowCloseIds.delete(windowId);
 					this.windowToCloseRequest.delete(windowId);
 					return;
 				}
@@ -459,6 +483,7 @@ export class LifecycleMainService extends Disposable implements ILifecycleMainSe
 		}));
 		windowListeners.add(Event.fromNodeEventEmitter<electron.Event>(win, 'closed')(() => {
 			this.trace(`Lifecycle#window.on('closed') - window ID ${window.id}`);
+			this.pendingWindowCloseIds.delete(window.id);
 
 			// update window count
 			this.windowCounter--;
@@ -473,6 +498,26 @@ export class LifecycleMainService extends Disposable implements ILifecycleMainSe
 				this.fireOnWillShutdown(ShutdownReason.QUIT);
 			}
 		}));
+	}
+
+	registerWindowCloseHandler(handler: IWindowCloseHandler): IDisposable {
+		this.windowCloseHandlers.add(handler);
+
+		return toDisposable(() => this.windowCloseHandlers.delete(handler));
+	}
+
+	private handleWindowClose(window: ICodeWindow): boolean {
+		for (const handler of this.windowCloseHandlers) {
+			try {
+				if (handler.handleWindowClose(window, this.pendingWindowCloseIds)) {
+					return true;
+				}
+			} catch (error) {
+				this.logService.error('Lifecycle#handleWindowClose(): window close handler failed', error);
+			}
+		}
+
+		return false;
 	}
 
 	registerAuxWindow(auxWindow: IAuxiliaryWindow): void {

@@ -227,6 +227,7 @@ export interface IWindowSettings {
 	readonly openFilesInNewWindow: 'on' | 'off' | 'default';
 	readonly openFoldersInNewWindow: 'on' | 'off' | 'default';
 	readonly openWithoutArgumentsInNewWindow: 'on' | 'off';
+	readonly closeToTray: boolean;
 	readonly restoreWindows: 'preserve' | 'all' | 'folders' | 'one' | 'none';
 	readonly restoreFullscreen: boolean;
 	readonly zoomLevel: number;

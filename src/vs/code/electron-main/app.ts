@@ -100,6 +100,7 @@ import { isFolderToOpen, isWorkspaceToOpen, IWindowOpenable } from '../../platfo
 import { getAllWindowsExcludingOffscreen, IWindowsMainService, OpenContext } from '../../platform/windows/electron-main/windows.js';
 import { ICodeWindow } from '../../platform/window/electron-main/window.js';
 import { WindowsMainService } from '../../platform/windows/electron-main/windowsMainService.js';
+import { CloseToTrayMainService, electronTrayHostFactory } from '../../platform/windows/electron-main/closeToTrayMainService.js';
 import { ActiveWindowManager } from '../../platform/windows/node/windowTracker.js';
 import { hasWorkspaceFileExtension } from '../../platform/workspace/common/workspace.js';
 import { IWorkspacesService } from '../../platform/workspaces/common/workspaces.js';
@@ -725,6 +726,14 @@ export class CodeApplication extends Disposable {
 
 		// Services
 		const appInstantiationService = await this.initServices(machineId, sqmId, devDeviceId, sharedProcessReady);
+		if (isWindows) {
+			this._register(appInstantiationService.createInstance(
+				CloseToTrayMainService,
+				electronTrayHostFactory,
+				join(this.environmentMainService.appRoot, 'resources/win32/code.ico'),
+				this.productService.nameLong
+			));
+		}
 
 		// Error telemetry
 		appInstantiationService.invokeFunction(accessor => this._register(new ErrorTelemetry(accessor.get(ILogService), accessor.get(ITelemetryService))));

@@ -164,6 +164,13 @@ import product from '../../platform/product/common/product.js';
 		'title': localize('windowConfigurationTitle', "Window"),
 		'type': 'object',
 		'properties': {
+			'window.closeToTray': {
+				'type': 'boolean',
+				'default': false,
+				'included': isWindows,
+				'scope': ConfigurationScope.APPLICATION,
+				'description': localize('closeToTray', "Controls whether closing the last visible window keeps the application running in the Windows notification area. Use the notification area menu or File > Exit to quit.")
+			},
 			'window.confirmSaveUntitledWorkspace': {
 				'type': 'boolean',
 				'default': true,

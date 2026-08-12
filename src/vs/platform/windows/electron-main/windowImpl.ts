@@ -669,6 +669,14 @@ export class CodeWindow extends BaseWindow implements ICodeWindow {
 	private readonly jsCallStackCollector: Delayer<void>;
 	private readonly jsCallStackCollectorStopScheduler: RunOnceScheduler;
 
+	override focus(options?: { mode: FocusMode }): void {
+		if (isWindows && !this._win.isVisible() && this.configurationService.getValue<IWindowSettings | undefined>('window')?.closeToTray) {
+			this._win.show();
+		}
+
+		super.focus(options);
+	}
+
 	constructor(
 		config: IWindowCreationOptions,
 		@ILogService logService: ILogService,
