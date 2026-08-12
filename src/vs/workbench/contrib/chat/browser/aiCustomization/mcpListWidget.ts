@@ -1888,7 +1888,10 @@ export class McpListWidget extends Disposable {
 				id: 'agentHost',
 				label: localize('agentHostServersGroup', "Agent host"),
 				icon: agentIcon,
-				description: localize('agentHostServersGroupDescription', "Servers defined in the agent host backing this session, including any you add to it from here."),
+				// Explains the term rather than restating it: the previous wording described the
+				// agent host group as "servers defined in the agent host", which only helps
+				// someone who already knew what an agent host was.
+				description: localize('agentHostServersGroupDescription', "Servers configured in the coding agent itself (such as Copilot CLI) rather than in VS Code. They are available in every session that agent runs, including any you add from here."),
 				entries: agentHostEntries,
 			},
 			{
